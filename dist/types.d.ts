@@ -10,6 +10,13 @@ export interface JobsOptions {
     attempts?: number;
     backoff?: Backoff;
     jobId?: string;
+    /** Dedupe by id while a job with it exists (BullMQ simple mode; `ttl` is not honoured). */
+    deduplication?: {
+        id: string;
+        ttl?: number;
+        extend?: boolean;
+        replace?: boolean;
+    };
     /** Set by upsertJobScheduler. */
     repeat?: {
         pattern?: string;

@@ -47,6 +47,9 @@ export declare class Job<T = any, R = any> {
     get finishedOn(): number | undefined;
     getState(): Promise<JobState>;
     remove(): Promise<void>;
+    progress: unknown;
+    updateProgress(p: unknown): Promise<void>;
+    updateData(data: T): Promise<void>;
     isCompleted(): Promise<boolean>;
     isFailed(): Promise<boolean>;
     isActive(): Promise<boolean>;
@@ -78,7 +81,14 @@ export declare class Queue<T = any, R = any> extends EventEmitter {
     clean(grace: number, limit: number, type?: JobType): Promise<string[]>;
     disconnect(): Promise<void>;
     getFailed(start?: number, end?: number): Promise<Job<T, R>[]>;
-    getJobCounts(...states: JobState[]): Promise<Record<string, number>>;
+    getJobCounts(...states: JobType[]): Promise<Record<string, number>>;
+    /** Job ids by state, oldest first (ascending) or newest first. */
+    getRanges(types: JobType[], start?: number, end?: number, asc?: boolean): Promise<string[]>;
+    toKey(id: string): string;
+    /** Minimal stand-in for BullMQ's Redis client: only `hmget(jobKey, ...fields)` on job hashes. */
+    get client(): Promise<{
+        hmget(key: string, ...fields: string[]): Promise<(string | null)[]>;
+    }>;
     /** Create or replace a recurring job; one delayed job per scheduler is kept queued. */
     upsertJobScheduler(id: string, repeat: RepeatOptions, tpl?: {
         name?: string;

@@ -55,6 +55,9 @@ export class Job<T = any, R = any> {
     return (await this.store.get(this.queueName, this.id))?.state ?? ("completed" as JobState);
   }
   async remove() { await this.store.remove(this.queueName, this.id); }
+  progress: unknown = 0;
+  async updateProgress(p: unknown) { this.progress = p; }
+  async updateData(data: T) { this.rec.data = data; await this.store.update(this.queueName, this.rec); }
   async isCompleted() { return (await this.getState()) === "completed"; }
   async isFailed() { return (await this.getState()) === "failed"; }
   async isActive() { return (await this.getState()) === "active"; }
@@ -85,7 +88,7 @@ export class Queue<T = any, R = any> extends EventEmitter {
     const o = { ...this.opts.defaultJobOptions, ...opts };
     const now = Date.now();
     const rec: JobRecord<T> = {
-      id: o.jobId ?? randomUUID(), name, data, opts: o, timestamp: now,
+      id: o.jobId ?? (o.deduplication ? `dedup:${o.deduplication.id}` : randomUUID()), name, data, opts: o, timestamp: now,
       runAt: now + (o.delay ?? 0), state: o.delay ? "delayed" : "waiting", attemptsMade: 0,
     };
     return new Job(this.store, this.name, (await this.store.add(this.name, rec)) as JobRecord<T>);
@@ -113,11 +116,26 @@ export class Queue<T = any, R = any> extends EventEmitter {
   }
   async disconnect() {}
   getFailed(start = 0, end = -1) { return this.getJobs("failed", start, end); }
-  async getJobCounts(...states: JobState[]) {
-    const all: JobState[] = states.length ? states : ["waiting", "delayed", "active", "completed", "failed"];
+  async getJobCounts(...states: JobType[]) {
+    const all: JobType[] = states.length ? states : ["waiting", "delayed", "active", "completed", "failed"];
     const out: Record<string, number> = {};
-    for (const s of all) out[s] = (await this.store.list(this.name, [s])).length;
+    for (const s of all) out[s] = (await this.store.list(this.name, toStates(s))).length;
     return out;
+  }
+  /** Job ids by state, oldest first (ascending) or newest first. */
+  async getRanges(types: JobType[], start = 0, end = 1, asc = false): Promise<string[]> {
+    const jobs = await this.getJobs(types, start, end, asc);
+    return jobs.map((j) => j.id);
+  }
+  toKey(id: string) { return id; }
+  /** Minimal stand-in for BullMQ's Redis client: only `hmget(jobKey, ...fields)` on job hashes. */
+  get client(): Promise<{ hmget(key: string, ...fields: string[]): Promise<(string | null)[]> }> {
+    return Promise.resolve({
+      hmget: async (key: string, ...fields: string[]) => {
+        const r = await this.store.get(this.name, key);
+        return fields.map((f) => { const v = r ? (r as any)[f] : undefined; return v === undefined || v === null ? null : String(v); });
+      },
+    });
   }
   /** Create or replace a recurring job; one delayed job per scheduler is kept queued. */
   async upsertJobScheduler(id: string, repeat: RepeatOptions, tpl: { name?: string; data?: T; opts?: JobsOptions } = {}) {

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { Job, type QueueOptions } from "./queue.js";
-export type Processor<T = any, R = any> = (job: Job<T, R>) => Promise<R>;
+export type Processor<T = any, R = any> = (job: Job<T, R>, token?: string) => Promise<R>;
 export interface WorkerOptions extends QueueOptions {
     concurrency?: number;
     lockDuration?: number;

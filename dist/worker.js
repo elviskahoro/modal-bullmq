@@ -72,7 +72,7 @@ class Worker extends node_events_1.EventEmitter {
             await this.store.add(this.name, { ...structuredClone(rec), id, state: "delayed", runAt: (0, queue_js_1.nextRun)(rep, now), attemptsMade: 0, timestamp: now, lockedUntil: undefined });
         }
         try {
-            const ret = await this.processor(job);
+            const ret = await this.processor(job, job.token);
             rec.returnvalue = ret;
             rec.state = "completed";
             rec.finishedOn = Date.now();

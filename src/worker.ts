@@ -4,7 +4,7 @@ import { MemoryStore } from "./memoryStore.js";
 import type { JobRecord, Store } from "./types.js";
 import * as q from "./queue.js";
 
-export type Processor<T = any, R = any> = (job: Job<T, R>) => Promise<R>;
+export type Processor<T = any, R = any> = (job: Job<T, R>, token?: string) => Promise<R>;
 
 export interface WorkerOptions extends QueueOptions {
   concurrency?: number;
@@ -40,7 +40,7 @@ export class Worker<T = any, R = any> extends EventEmitter {
       await this.store.add(this.name, { ...structuredClone(rec), id, state: "delayed", runAt: nextRun(rep, now), attemptsMade: 0, timestamp: now, lockedUntil: undefined });
     }
     try {
-      const ret = await this.processor(job);
+      const ret = await this.processor(job, job.token);
       rec.returnvalue = ret; rec.state = "completed"; rec.finishedOn = Date.now(); rec.attemptsMade += 1;
       this.emit("completed", job, ret);
       const keep = rec.opts.removeOnComplete;
