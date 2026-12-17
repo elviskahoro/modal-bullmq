@@ -1,0 +1,94 @@
+import type { JobRecord, JobsOptions, JobState, Store } from "./types.js";
+/** Throw from a processor to fail a job without further retries. */
+export declare class UnrecoverableError extends Error {
+    constructor(message?: string);
+}
+/** Throw after `job.moveToDelayed()` so the worker leaves the job delayed. */
+export declare class DelayedError extends Error {
+    constructor(message?: string);
+}
+export interface RepeatOptions {
+    pattern?: string;
+    every?: number;
+}
+export declare const nextRun: (r: RepeatOptions, from: number) => number;
+export declare const schedulerJobId: (id: string) => string;
+/** Select the backend for every Queue/Worker created afterwards. */
+export declare function setDefaultStore(s: Store): void;
+export interface QueueOptions {
+    connection?: unknown;
+    defaultJobOptions?: JobsOptions;
+    store?: Store;
+}
+export declare class Job<T = any, R = any> {
+    private store;
+    private queueName;
+    rec: JobRecord<T>;
+    constructor(store: Store, queueName: string, rec: JobRecord<T>);
+    get id(): string;
+    get name(): string;
+    get data(): T;
+    get opts(): JobsOptions;
+    get timestamp(): number;
+    get attemptsMade(): number;
+    get attemptsStarted(): number;
+    get stalledCounter(): number;
+    get failedReason(): string | undefined;
+    get returnvalue(): R;
+    get processedOn(): number | undefined;
+    get finishedOn(): number | undefined;
+    getState(): Promise<JobState>;
+    remove(): Promise<void>;
+    token: string;
+    moveToDelayed(timestamp: number, _token?: string): Promise<void>;
+}
+export declare class Queue<T = any, R = any> {
+    readonly name: string;
+    private opts;
+    readonly store: Store;
+    private paused;
+    constructor(name: string, opts?: QueueOptions);
+    add(name: string, data: T, opts?: JobsOptions): Promise<Job<T, R>>;
+    addBulk(jobs: {
+        name: string;
+        data: T;
+        opts?: JobsOptions;
+    }[]): Promise<Job<T, R>[]>;
+    getJob(id: string): Promise<Job<T, R> | undefined>;
+    getJobs(types: JobState[] | JobState, start?: number, end?: number): Promise<Job<T, R>[]>;
+    getFailed(start?: number, end?: number): Promise<Job<T, R>[]>;
+    getJobCounts(...states: JobState[]): Promise<Record<string, number>>;
+    /** Create or replace a recurring job; one delayed job per scheduler is kept queued. */
+    upsertJobScheduler(id: string, repeat: RepeatOptions, tpl?: {
+        name?: string;
+        data?: T;
+        opts?: JobsOptions;
+    }): Promise<Job<T, R>>;
+    getJobSchedulers(): Promise<{
+        key: string;
+        name: string;
+        pattern: string | null;
+        every: number | null;
+        next: number;
+    }[]>;
+    removeJobScheduler(id: string): Promise<0 | 1>;
+    /** Legacy BullMQ API: only schedulers created here exist, so there are no legacy entries. */
+    getRepeatableJobs(): Promise<{
+        id: null;
+        key: string;
+        name: string;
+        pattern: string | null;
+        every: number | null;
+        next: number;
+    }[]>;
+    removeRepeatableByKey(key: string): Promise<boolean>;
+    remove(id: string): Promise<0 | 1>;
+    drain(): Promise<void>;
+    obliterate(_o?: {
+        force?: boolean;
+    }): Promise<void>;
+    pause(): Promise<void>;
+    resume(): Promise<void>;
+    get isPaused(): boolean;
+    close(): Promise<void>;
+}
