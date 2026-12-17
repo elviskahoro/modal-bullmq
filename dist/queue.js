@@ -47,7 +47,7 @@ export class Job {
     async isActive() { return (await this.getState()) === "active"; }
     async isWaiting() { return (await this.getState()) === "waiting"; }
     async isDelayed() { return (await this.getState()) === "delayed"; }
-    async retry() {
+    async retry(_state, _opts) {
         this.rec.state = "waiting";
         this.rec.runAt = Date.now();
         this.rec.failedReason = undefined;

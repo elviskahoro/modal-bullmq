@@ -52,7 +52,7 @@ export declare class Job<T = any, R = any> {
     isActive(): Promise<boolean>;
     isWaiting(): Promise<boolean>;
     isDelayed(): Promise<boolean>;
-    retry(): Promise<void>;
+    retry(_state?: "completed" | "failed", _opts?: unknown): Promise<void>;
     token: string;
     moveToDelayed(timestamp: number, _token?: string): Promise<void>;
 }
