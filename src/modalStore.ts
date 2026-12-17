@@ -7,6 +7,7 @@ export type Rpc = (op: string, args: unknown[]) => Promise<unknown>;
 export async function modalRpc(app = "modal-bullmq", cls = "Store"): Promise<Rpc> {
   const { ModalClient } = await import("modal");
   // Inside a Modal container MODAL_SERVER_URL points at the container socket; use the public API with the explicit token.
+  if (process.env.MODAL_TOKEN_ID && process.env.MODAL_TOKEN_SECRET) process.env.MODAL_SERVER_URL = process.env.MODAL_BULLMQ_ENDPOINT ?? "https://api.modal.com:443";
   const modal = new ModalClient(process.env.MODAL_TOKEN_ID && process.env.MODAL_TOKEN_SECRET ? { tokenId: process.env.MODAL_TOKEN_ID, tokenSecret: process.env.MODAL_TOKEN_SECRET, endpoint: process.env.MODAL_BULLMQ_ENDPOINT ?? "https://api.modal.com:443" } : undefined);
   const c = await modal.cls.fromName(app, cls);
   const inst = await c.instance();
