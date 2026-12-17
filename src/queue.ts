@@ -129,13 +129,12 @@ export class Queue<T = any, R = any> extends EventEmitter {
   }
   toKey(id: string) { return id; }
   /** Minimal stand-in for BullMQ's Redis client: only `hmget(jobKey, ...fields)` on job hashes. */
-  get client(): Promise<{ hmget(key: string, ...fields: string[]): Promise<(string | null)[]> }> {
-    return Promise.resolve({
-      hmget: async (key: string, ...fields: string[]) => {
-        const r = await this.store.get(this.name, key);
-        return fields.map((f) => { const v = r ? (r as any)[f] : undefined; return v === undefined || v === null ? null : String(v); });
-      },
-    });
+  get client(): Promise<{ hmget(key: string, ...fields: string[]): Promise<(string | null)[]>; hget(key: string, field: string): Promise<string | null> }> {
+    const hmget = async (key: string, ...fields: string[]) => {
+      const r = await this.store.get(this.name, key);
+      return fields.map((f) => { const v = r ? (r as any)[f] : undefined; return v === undefined || v === null ? null : String(v); });
+    };
+    return Promise.resolve({ hmget, hget: async (key: string, field: string) => (await hmget(key, field))[0] });
   }
   /** Create or replace a recurring job; one delayed job per scheduler is kept queued. */
   async upsertJobScheduler(id: string, repeat: RepeatOptions, tpl: { name?: string; data?: T; opts?: JobsOptions } = {}) {

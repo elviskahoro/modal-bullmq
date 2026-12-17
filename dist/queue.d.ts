@@ -88,6 +88,7 @@ export declare class Queue<T = any, R = any> extends EventEmitter {
     /** Minimal stand-in for BullMQ's Redis client: only `hmget(jobKey, ...fields)` on job hashes. */
     get client(): Promise<{
         hmget(key: string, ...fields: string[]): Promise<(string | null)[]>;
+        hget(key: string, field: string): Promise<string | null>;
     }>;
     /** Create or replace a recurring job; one delayed job per scheduler is kept queued. */
     upsertJobScheduler(id: string, repeat: RepeatOptions, tpl?: {
