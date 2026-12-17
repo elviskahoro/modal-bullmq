@@ -72,7 +72,11 @@ export declare class Queue<T = any, R = any> extends EventEmitter {
         opts?: JobsOptions;
     }[]): Promise<Job<T, R>[]>;
     getJob(id: string): Promise<Job<T, R> | undefined>;
-    getJobs(types: JobState[] | JobState, start?: number, end?: number): Promise<Job<T, R>[]>;
+    getJobs(types: JobState[] | JobState, start?: number, end?: number, asc?: boolean): Promise<Job<T, R>[]>;
+    getJobState(id: string): Promise<JobState | "unknown">;
+    /** Remove jobs in `type` that finished more than `grace` ms ago; returns their ids. */
+    clean(grace: number, limit: number, type?: JobState): Promise<string[]>;
+    disconnect(): Promise<void>;
     getFailed(start?: number, end?: number): Promise<Job<T, R>[]>;
     getJobCounts(...states: JobState[]): Promise<Record<string, number>>;
     /** Create or replace a recurring job; one delayed job per scheduler is kept queued. */

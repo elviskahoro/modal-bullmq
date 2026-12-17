@@ -101,10 +101,22 @@ class Queue extends node_events_1.EventEmitter {
         const r = await this.store.get(this.name, id);
         return r ? new Job(this.store, this.name, r) : undefined;
     }
-    async getJobs(types, start = 0, end = -1) {
-        const arr = (await this.store.list(this.name, Array.isArray(types) ? types : [types])).sort((a, b) => a.timestamp - b.timestamp);
+    async getJobs(types, start = 0, end = -1, asc = true) {
+        const arr = (await this.store.list(this.name, Array.isArray(types) ? types : [types])).sort((a, b) => (asc ? a.timestamp - b.timestamp : b.timestamp - a.timestamp));
         return arr.slice(start, end < 0 ? undefined : end + 1).map((r) => new Job(this.store, this.name, r));
     }
+    async getJobState(id) {
+        return (await this.store.get(this.name, id))?.state ?? "unknown";
+    }
+    /** Remove jobs in `type` that finished more than `grace` ms ago; returns their ids. */
+    async clean(grace, limit, type = "completed") {
+        const cutoff = Date.now() - grace;
+        const old = (await this.store.list(this.name, [type])).filter((j) => (j.finishedOn ?? j.timestamp) <= cutoff).slice(0, limit || undefined);
+        for (const j of old)
+            await this.store.remove(this.name, j.id);
+        return old.map((j) => j.id);
+    }
+    async disconnect() { }
     getFailed(start = 0, end = -1) { return this.getJobs("failed", start, end); }
     async getJobCounts(...states) {
         const all = states.length ? states : ["waiting", "delayed", "active", "completed", "failed"];
