@@ -51,6 +51,13 @@ export class MemoryStore implements Store {
       }
     return n;
   }
+  /** Serialise all queues, for snapshots. */
+  snapshot(): Record<string, JobRecord[]> {
+    return Object.fromEntries([...this.queues].map(([n, m]) => [n, [...m.values()]]));
+  }
+  restore(snap: Record<string, JobRecord[]>) {
+    this.queues = new Map(Object.entries(snap).map(([n, js]) => [n, new Map(js.map((j) => [j.id, j]))]));
+  }
   async clear(queue: string, states?: JobState[]) {
     const m = this.q(queue);
     for (const [id, j] of m) if (!states || states.includes(j.state)) m.delete(id);

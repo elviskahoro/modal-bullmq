@@ -4,3 +4,5 @@ export { Worker } from "./worker.js";
 export type { Processor, WorkerOptions } from "./worker.js";
 export { MemoryStore } from "./memoryStore.js";
 export type { Store, JobsOptions, JobRecord, JobState, Backoff } from "./types.js";
+export { HttpStore } from "./httpStore.js";
+export { startServer } from "./server.js";
