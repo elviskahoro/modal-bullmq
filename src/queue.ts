@@ -1,6 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { JobRecord, JobsOptions, JobState, Store } from "./types.js";
 import { MemoryStore } from "./memoryStore.js";
+import { CronExpressionParser } from "cron-parser";
+
+/** Throw from a processor to fail a job without further retries. */
+export class UnrecoverableError extends Error {
+  constructor(message?: string) { super(message); this.name = "UnrecoverableError"; }
+}
+/** Throw after `job.moveToDelayed()` so the worker leaves the job delayed. */
+export class DelayedError extends Error {
+  constructor(message?: string) { super(message); this.name = "DelayedError"; }
+}
+
+export interface RepeatOptions { pattern?: string; every?: number }
+export const nextRun = (r: RepeatOptions, from: number): number =>
+  r.every ? from + r.every : CronExpressionParser.parse(r.pattern!, { currentDate: new Date(from) }).next().getTime();
+export const schedulerJobId = (id: string) => `repeat:${id}`;
 
 let defaultStore: Store = new MemoryStore();
 /** Select the backend for every Queue/Worker created afterwards. */
@@ -32,6 +47,11 @@ export class Job<T = any, R = any> {
     return (await this.store.get(this.queueName, this.id))?.state ?? ("completed" as JobState);
   }
   async remove() { await this.store.remove(this.queueName, this.id); }
+  token = "modal-bullmq";
+  async moveToDelayed(timestamp: number, _token?: string) {
+    this.rec.state = "delayed"; this.rec.runAt = timestamp; this.rec.lockedUntil = undefined;
+    await this.store.update(this.queueName, this.rec);
+  }
 }
 
 export class Queue<T = any, R = any> {
@@ -67,6 +87,31 @@ export class Queue<T = any, R = any> {
     for (const s of all) out[s] = (await this.store.list(this.name, [s])).length;
     return out;
   }
+  /** Create or replace a recurring job; one delayed job per scheduler is kept queued. */
+  async upsertJobScheduler(id: string, repeat: RepeatOptions, tpl: { name?: string; data?: T; opts?: JobsOptions } = {}) {
+    await this.removeJobScheduler(id);
+    const now = Date.now();
+    const opts: JobsOptions = { ...tpl.opts, jobId: schedulerJobId(id), repeat: { ...repeat, schedulerId: id } };
+    const rec: JobRecord<T> = {
+      id: schedulerJobId(id), name: tpl.name ?? id, data: (tpl.data ?? {}) as T, opts, timestamp: now,
+      runAt: nextRun(repeat, now), state: "delayed", attemptsMade: 0,
+    };
+    return new Job<T, R>(this.store, this.name, (await this.store.add(this.name, rec)) as JobRecord<T>);
+  }
+  async getJobSchedulers() {
+    return (await this.store.list(this.name, ["delayed", "waiting", "active"]))
+      .filter((j) => j.opts.repeat)
+      .map((j) => ({ key: j.opts.repeat!.schedulerId, name: j.name, pattern: j.opts.repeat!.pattern ?? null, every: j.opts.repeat!.every ?? null, next: j.runAt }));
+  }
+  async removeJobScheduler(id: string) {
+    const all = await this.store.list(this.name, ["delayed", "waiting"]);
+    let n = 0;
+    for (const j of all) if (j.opts.repeat?.schedulerId === id && (await this.store.remove(this.name, j.id))) n++;
+    return n > 0 ? 1 : 0;
+  }
+  /** Legacy BullMQ API: only schedulers created here exist, so there are no legacy entries. */
+  async getRepeatableJobs() { return (await this.getJobSchedulers()).map((s) => ({ ...s, id: null })); }
+  async removeRepeatableByKey(key: string) { return this.removeJobScheduler(key).then((n) => n === 1); }
   async remove(id: string) { return (await this.store.remove(this.name, id)) ? 1 : 0; }
   async drain() { await this.store.clear(this.name, ["waiting", "delayed"]); }
   async obliterate(_o?: { force?: boolean }) { await this.store.clear(this.name); }

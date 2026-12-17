@@ -36,3 +36,34 @@ describe("modal-bullmq", () => {
     expect(max).toBe(2); expect(await q.getJobCounts()).toMatchObject({ completed: 0, waiting: 0 });
   });
 });
+
+import { DelayedError, UnrecoverableError } from "../src/index.js";
+describe("scheduling and special errors", () => {
+  it("runs a recurring job and keeps the next one queued", async () => {
+    const o = mk(); const q = new Queue("s", o); let n = 0;
+    await q.upsertJobScheduler("tick", { every: 30 }, { name: "tick", data: {} });
+    await q.upsertJobScheduler("tick", { every: 30 }, { name: "tick", data: {} }); // upsert is idempotent
+    expect(await q.getJobSchedulers()).toHaveLength(1);
+    const w = new Worker("s", async () => { n++; }, { ...o, pollMs: 5 });
+    await wait(200); await w.close();
+    expect(n).toBeGreaterThanOrEqual(3);
+    expect(await q.getJobSchedulers()).toHaveLength(1);
+    await q.removeJobScheduler("tick"); expect(await q.getJobSchedulers()).toHaveLength(0);
+  });
+  it("accepts cron patterns", async () => {
+    const q = new Queue("cron", mk());
+    await q.upsertJobScheduler("c", { pattern: "*/5 * * * *" });
+    expect((await q.getJobSchedulers())[0].pattern).toBe("*/5 * * * *");
+  });
+  it("UnrecoverableError skips retries; DelayedError keeps the job delayed", async () => {
+    const o = mk(); const q = new Queue("e", o); let tries = 0, d = 0;
+    await q.add("u", {}, { attempts: 5 }); await q.add("d", {});
+    const w = new Worker("e", async (job) => {
+      if (job.name === "u") { tries++; throw new UnrecoverableError("no"); }
+      d++; await job.moveToDelayed(Date.now() + 10_000, job.token); throw new DelayedError();
+    }, { ...o, pollMs: 5 });
+    await wait(100); await w.close();
+    expect(tries).toBe(1); expect(d).toBe(1);
+    expect((await q.getJobCounts()).delayed).toBe(1); expect((await q.getJobCounts()).failed).toBe(1);
+  });
+});

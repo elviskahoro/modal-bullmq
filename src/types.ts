@@ -7,6 +7,8 @@ export interface JobsOptions {
   attempts?: number;
   backoff?: Backoff;
   jobId?: string;
+  /** Set by upsertJobScheduler. */
+  repeat?: { pattern?: string; every?: number; schedulerId: string };
   removeOnComplete?: boolean | number | { age?: number; count?: number };
   removeOnFail?: boolean | number | { age?: number; count?: number };
 }

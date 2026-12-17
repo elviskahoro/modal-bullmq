@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { Job, type QueueOptions } from "./queue.js";
+import { DelayedError, Job, UnrecoverableError, nextRun, type QueueOptions } from "./queue.js";
 import { MemoryStore } from "./memoryStore.js";
 import type { JobRecord, Store } from "./types.js";
 import * as q from "./queue.js";
@@ -32,6 +32,13 @@ export class Worker<T = any, R = any> extends EventEmitter {
   }
   private async handle(rec: JobRecord<T>) {
     const job = new Job<T, R>(this.store, this.name, rec);
+    const rep = rec.opts.repeat;
+    if (rep) {
+      // Queue the next occurrence first so a failing run never stops the schedule.
+      const now = Date.now();
+      const id = `repeat:${rep.schedulerId}:${now}`;
+      await this.store.add(this.name, { ...structuredClone(rec), id, state: "delayed", runAt: nextRun(rep, now), attemptsMade: 0, timestamp: now, lockedUntil: undefined });
+    }
     try {
       const ret = await this.processor(job);
       rec.returnvalue = ret; rec.state = "completed"; rec.finishedOn = Date.now(); rec.attemptsMade += 1;
@@ -40,9 +47,13 @@ export class Worker<T = any, R = any> extends EventEmitter {
       if (keep === true || keep === 0) await this.store.remove(this.name, rec.id);
       else await this.store.update(this.name, rec);
     } catch (err) {
+      if (err instanceof DelayedError) {
+        this.emit("delayed", job);
+        return;
+      }
       rec.attemptsMade += 1;
       rec.failedReason = err instanceof Error ? err.message : String(err);
-      if (rec.attemptsMade < (rec.opts.attempts ?? 1)) {
+      if (!(err instanceof UnrecoverableError) && rec.attemptsMade < (rec.opts.attempts ?? 1)) {
         rec.state = "delayed"; rec.runAt = Date.now() + this.backoffMs(rec);
         await this.store.update(this.name, rec);
       } else {

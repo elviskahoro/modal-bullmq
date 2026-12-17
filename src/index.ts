@@ -1,4 +1,4 @@
-export { Queue, Job, setDefaultStore } from "./queue.js";
+export { Queue, Job, setDefaultStore, UnrecoverableError, DelayedError } from "./queue.js";
 export type { QueueOptions } from "./queue.js";
 export { Worker } from "./worker.js";
 export type { Processor, WorkerOptions } from "./worker.js";
