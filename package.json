@@ -7,7 +7,8 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepare": "tsc"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -26,5 +27,10 @@
   },
   "dependencies": {
     "cron-parser": "^5.10.7"
-  }
+  },
+  "files": [
+    "dist",
+    "coordinator.py",
+    "modal_app.py"
+  ]
 }
