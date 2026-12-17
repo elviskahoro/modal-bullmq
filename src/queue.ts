@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import type { JobRecord, JobsOptions, JobState, Store } from "./types.js";
+import { toStates, type JobRecord, type JobsOptions, type JobState, type JobType, type Store } from "./types.js";
 import { MemoryStore } from "./memoryStore.js";
 import { CronExpressionParser } from "cron-parser";
 
@@ -97,17 +97,17 @@ export class Queue<T = any, R = any> extends EventEmitter {
     const r = await this.store.get(this.name, id);
     return r ? new Job<T, R>(this.store, this.name, r as JobRecord<T>) : undefined;
   }
-  async getJobs(types: JobState[] | JobState, start = 0, end = -1, asc = true) {
-    const arr = (await this.store.list(this.name, Array.isArray(types) ? types : [types])).sort((a, b) => (asc ? a.timestamp - b.timestamp : b.timestamp - a.timestamp));
+  async getJobs(types: JobType[] | JobType, start = 0, end = -1, asc = true) {
+    const arr = (await this.store.list(this.name, toStates(types))).sort((a, b) => (asc ? a.timestamp - b.timestamp : b.timestamp - a.timestamp));
     return arr.slice(start, end < 0 ? undefined : end + 1).map((r) => new Job<T, R>(this.store, this.name, r as JobRecord<T>));
   }
   async getJobState(id: string): Promise<JobState | "unknown"> {
     return (await this.store.get(this.name, id))?.state ?? "unknown";
   }
   /** Remove jobs in `type` that finished more than `grace` ms ago; returns their ids. */
-  async clean(grace: number, limit: number, type: JobState = "completed"): Promise<string[]> {
+  async clean(grace: number, limit: number, type: JobType = "completed"): Promise<string[]> {
     const cutoff = Date.now() - grace;
-    const old = (await this.store.list(this.name, [type])).filter((j) => (j.finishedOn ?? j.timestamp) <= cutoff).slice(0, limit || undefined);
+    const old = (await this.store.list(this.name, toStates(type))).filter((j) => (j.finishedOn ?? j.timestamp) <= cutoff).slice(0, limit || undefined);
     for (const j of old) await this.store.remove(this.name, j.id);
     return old.map((j) => j.id);
   }

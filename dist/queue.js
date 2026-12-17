@@ -4,6 +4,7 @@ exports.Queue = exports.Job = exports.schedulerJobId = exports.nextRun = exports
 exports.setDefaultStore = setDefaultStore;
 const node_crypto_1 = require("node:crypto");
 const node_events_1 = require("node:events");
+const types_js_1 = require("./types.js");
 const memoryStore_js_1 = require("./memoryStore.js");
 const cron_parser_1 = require("cron-parser");
 /** Throw from a processor to fail a job without further retries. */
@@ -102,7 +103,7 @@ class Queue extends node_events_1.EventEmitter {
         return r ? new Job(this.store, this.name, r) : undefined;
     }
     async getJobs(types, start = 0, end = -1, asc = true) {
-        const arr = (await this.store.list(this.name, Array.isArray(types) ? types : [types])).sort((a, b) => (asc ? a.timestamp - b.timestamp : b.timestamp - a.timestamp));
+        const arr = (await this.store.list(this.name, (0, types_js_1.toStates)(types))).sort((a, b) => (asc ? a.timestamp - b.timestamp : b.timestamp - a.timestamp));
         return arr.slice(start, end < 0 ? undefined : end + 1).map((r) => new Job(this.store, this.name, r));
     }
     async getJobState(id) {
@@ -111,7 +112,7 @@ class Queue extends node_events_1.EventEmitter {
     /** Remove jobs in `type` that finished more than `grace` ms ago; returns their ids. */
     async clean(grace, limit, type = "completed") {
         const cutoff = Date.now() - grace;
-        const old = (await this.store.list(this.name, [type])).filter((j) => (j.finishedOn ?? j.timestamp) <= cutoff).slice(0, limit || undefined);
+        const old = (await this.store.list(this.name, (0, types_js_1.toStates)(type))).filter((j) => (j.finishedOn ?? j.timestamp) <= cutoff).slice(0, limit || undefined);
         for (const j of old)
             await this.store.remove(this.name, j.id);
         return old.map((j) => j.id);

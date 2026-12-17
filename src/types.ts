@@ -46,3 +46,8 @@ export interface Store {
   recoverStalled(queue: string, now: number): Promise<number>;
   clear(queue: string, states?: JobState[]): Promise<void>;
 }
+
+/** State names BullMQ accepts in queries; the extra ones are always empty here. */
+export type JobType = JobState | "paused" | "prioritized" | "wait" | "waiting-children";
+export const toStates = (t: JobType | JobType[]): JobState[] =>
+  (Array.isArray(t) ? t : [t]).map((s) => (s === "wait" ? "waiting" : s)).filter((s): s is JobState => ["waiting", "delayed", "active", "completed", "failed"].includes(s));
