@@ -1,23 +1,31 @@
-import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
-import { MemoryStore } from "./memoryStore.js";
-import { CronExpressionParser } from "cron-parser";
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.Queue = exports.Job = exports.schedulerJobId = exports.nextRun = exports.DelayedError = exports.UnrecoverableError = void 0;
+exports.setDefaultStore = setDefaultStore;
+const node_crypto_1 = require("node:crypto");
+const node_events_1 = require("node:events");
+const memoryStore_js_1 = require("./memoryStore.js");
+const cron_parser_1 = require("cron-parser");
 /** Throw from a processor to fail a job without further retries. */
-export class UnrecoverableError extends Error {
+class UnrecoverableError extends Error {
     constructor(message) { super(message); this.name = "UnrecoverableError"; }
 }
+exports.UnrecoverableError = UnrecoverableError;
 /** Throw after `job.moveToDelayed()` so the worker leaves the job delayed. */
-export class DelayedError extends Error {
+class DelayedError extends Error {
     constructor(message) { super(message); this.name = "DelayedError"; }
 }
-export const nextRun = (r, from) => r.every ? from + r.every : CronExpressionParser.parse(r.pattern, { currentDate: new Date(from) }).next().getTime();
-export const schedulerJobId = (id) => `repeat:${id}`;
-let defaultStore = new MemoryStore();
+exports.DelayedError = DelayedError;
+const nextRun = (r, from) => r.every ? from + r.every : cron_parser_1.CronExpressionParser.parse(r.pattern, { currentDate: new Date(from) }).next().getTime();
+exports.nextRun = nextRun;
+const schedulerJobId = (id) => `repeat:${id}`;
+exports.schedulerJobId = schedulerJobId;
+let defaultStore = new memoryStore_js_1.MemoryStore();
 /** Select the backend for every Queue/Worker created afterwards. */
-export function setDefaultStore(s) {
+function setDefaultStore(s) {
     defaultStore = s;
 }
-export class Job {
+class Job {
     store;
     queueName;
     rec;
@@ -62,7 +70,8 @@ export class Job {
         await this.store.update(this.queueName, this.rec);
     }
 }
-export class Queue extends EventEmitter {
+exports.Job = Job;
+class Queue extends node_events_1.EventEmitter {
     name;
     opts;
     store;
@@ -80,7 +89,7 @@ export class Queue extends EventEmitter {
         const o = { ...this.opts.defaultJobOptions, ...opts };
         const now = Date.now();
         const rec = {
-            id: o.jobId ?? randomUUID(), name, data, opts: o, timestamp: now,
+            id: o.jobId ?? (0, node_crypto_1.randomUUID)(), name, data, opts: o, timestamp: now,
             runAt: now + (o.delay ?? 0), state: o.delay ? "delayed" : "waiting", attemptsMade: 0,
         };
         return new Job(this.store, this.name, (await this.store.add(this.name, rec)));
@@ -108,10 +117,10 @@ export class Queue extends EventEmitter {
     async upsertJobScheduler(id, repeat, tpl = {}) {
         await this.removeJobScheduler(id);
         const now = Date.now();
-        const opts = { ...tpl.opts, jobId: schedulerJobId(id), repeat: { ...repeat, schedulerId: id } };
+        const opts = { ...tpl.opts, jobId: (0, exports.schedulerJobId)(id), repeat: { ...repeat, schedulerId: id } };
         const rec = {
-            id: schedulerJobId(id), name: tpl.name ?? id, data: (tpl.data ?? {}), opts, timestamp: now,
-            runAt: nextRun(repeat, now), state: "delayed", attemptsMade: 0,
+            id: (0, exports.schedulerJobId)(id), name: tpl.name ?? id, data: (tpl.data ?? {}), opts, timestamp: now,
+            runAt: (0, exports.nextRun)(repeat, now), state: "delayed", attemptsMade: 0,
         };
         return new Job(this.store, this.name, (await this.store.add(this.name, rec)));
     }
@@ -139,3 +148,4 @@ export class Queue extends EventEmitter {
     get isPaused() { return this.paused; }
     async close() { }
 }
+exports.Queue = Queue;

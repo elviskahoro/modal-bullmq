@@ -1,4 +1,7 @@
-export class MemoryStore {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.MemoryStore = void 0;
+class MemoryStore {
     queues = new Map();
     q(name) {
         let m = this.queues.get(name);
@@ -68,3 +71,4 @@ export class MemoryStore {
                 m.delete(id);
     }
 }
+exports.MemoryStore = MemoryStore;

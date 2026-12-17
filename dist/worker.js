@@ -1,7 +1,43 @@
-import { EventEmitter } from "node:events";
-import { DelayedError, Job, UnrecoverableError, nextRun } from "./queue.js";
-import * as q from "./queue.js";
-export class Worker extends EventEmitter {
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.Worker = void 0;
+const node_events_1 = require("node:events");
+const queue_js_1 = require("./queue.js");
+const q = __importStar(require("./queue.js"));
+class Worker extends node_events_1.EventEmitter {
     name;
     processor;
     opts;
@@ -27,13 +63,13 @@ export class Worker extends EventEmitter {
         return b.type === "exponential" ? b.delay * 2 ** (rec.attemptsMade - 1) : b.delay;
     }
     async handle(rec) {
-        const job = new Job(this.store, this.name, rec);
+        const job = new queue_js_1.Job(this.store, this.name, rec);
         const rep = rec.opts.repeat;
         if (rep) {
             // Queue the next occurrence first so a failing run never stops the schedule.
             const now = Date.now();
             const id = `repeat:${rep.schedulerId}:${now}`;
-            await this.store.add(this.name, { ...structuredClone(rec), id, state: "delayed", runAt: nextRun(rep, now), attemptsMade: 0, timestamp: now, lockedUntil: undefined });
+            await this.store.add(this.name, { ...structuredClone(rec), id, state: "delayed", runAt: (0, queue_js_1.nextRun)(rep, now), attemptsMade: 0, timestamp: now, lockedUntil: undefined });
         }
         try {
             const ret = await this.processor(job);
@@ -49,13 +85,13 @@ export class Worker extends EventEmitter {
                 await this.store.update(this.name, rec);
         }
         catch (err) {
-            if (err instanceof DelayedError) {
+            if (err instanceof queue_js_1.DelayedError) {
                 this.emit("delayed", job);
                 return;
             }
             rec.attemptsMade += 1;
             rec.failedReason = err instanceof Error ? err.message : String(err);
-            if (!(err instanceof UnrecoverableError) && rec.attemptsMade < (rec.opts.attempts ?? 1)) {
+            if (!(err instanceof queue_js_1.UnrecoverableError) && rec.attemptsMade < (rec.opts.attempts ?? 1)) {
                 rec.state = "delayed";
                 rec.runAt = Date.now() + this.backoffMs(rec);
                 await this.store.update(this.name, rec);
@@ -109,3 +145,4 @@ export class Worker extends EventEmitter {
     async resume() { }
     isRunning() { return this.running; }
 }
+exports.Worker = Worker;
