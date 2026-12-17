@@ -1,0 +1,58 @@
+import type { JobRecord, JobState, Store } from "./types.js";
+
+export class MemoryStore implements Store {
+  private queues = new Map<string, Map<string, JobRecord>>();
+  private q(name: string) {
+    let m = this.queues.get(name);
+    if (!m) this.queues.set(name, (m = new Map()));
+    return m;
+  }
+  async add(queue: string, job: JobRecord) {
+    const m = this.q(queue);
+    const existing = m.get(job.id);
+    if (existing) return existing;
+    m.set(job.id, structuredClone(job));
+    return job;
+  }
+  async claim(queue: string, now: number, lockMs: number) {
+    let best: JobRecord | null = null;
+    for (const j of this.q(queue).values()) {
+      if ((j.state !== "waiting" && j.state !== "delayed") || j.runAt > now) continue;
+      const p = j.opts.priority ?? 0;
+      if (!best || p < (best.opts.priority ?? 0) || (p === (best.opts.priority ?? 0) && j.runAt < best.runAt)) best = j;
+    }
+    if (!best) return null;
+    best.state = "active";
+    best.processedOn = now;
+    best.lockedUntil = now + lockMs;
+    best.attemptsMade ??= 0;
+    return structuredClone(best);
+  }
+  async update(queue: string, job: JobRecord) {
+    this.q(queue).set(job.id, structuredClone(job));
+  }
+  async get(queue: string, id: string) {
+    const j = this.q(queue).get(id);
+    return j ? structuredClone(j) : null;
+  }
+  async remove(queue: string, id: string) {
+    return this.q(queue).delete(id);
+  }
+  async list(queue: string, states: JobState[]) {
+    return [...this.q(queue).values()].filter((j) => states.includes(j.state)).map((j) => structuredClone(j));
+  }
+  async recoverStalled(queue: string, now: number) {
+    let n = 0;
+    for (const j of this.q(queue).values())
+      if (j.state === "active" && (j.lockedUntil ?? 0) < now) {
+        j.state = "waiting";
+        j.runAt = now;
+        n++;
+      }
+    return n;
+  }
+  async clear(queue: string, states?: JobState[]) {
+    const m = this.q(queue);
+    for (const [id, j] of m) if (!states || states.includes(j.state)) m.delete(id);
+  }
+}

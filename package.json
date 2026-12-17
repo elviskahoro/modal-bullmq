@@ -1,0 +1,11 @@
+{
+  "name": "modal-bullmq",
+  "version": "0.1.0",
+  "description": "A BullMQ-API-compatible Queue/Worker backed by a pluggable store (in-memory now, Modal Queue/Dict next), so apps like Langfuse can run on Modal without Redis.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": { "build": "tsc", "test": "vitest run" },
+  "devDependencies": { "typescript": "^5.6.0", "vitest": "^3.0.0", "@types/node": "^22.0.0" },
+  "license": "MIT"
+}
