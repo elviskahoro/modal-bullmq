@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import type { JobRecord, JobsOptions, JobState, Store } from "./types.js";
 import { MemoryStore } from "./memoryStore.js";
 import { CronExpressionParser } from "cron-parser";
@@ -23,8 +24,15 @@ export function setDefaultStore(s: Store) {
   defaultStore = s;
 }
 
-export interface QueueOptions {
-  connection?: unknown; // accepted for BullMQ compatibility, ignored
+/** Accepted for BullMQ compatibility; the connection, prefix and settings are ignored. */
+export interface QueueBaseOptions {
+  connection?: unknown;
+  prefix?: string;
+  skipVersionCheck?: boolean;
+  settings?: Record<string, unknown>;
+  [k: string]: unknown;
+}
+export interface QueueOptions extends QueueBaseOptions {
   defaultJobOptions?: JobsOptions;
   store?: Store;
 }
@@ -47,6 +55,15 @@ export class Job<T = any, R = any> {
     return (await this.store.get(this.queueName, this.id))?.state ?? ("completed" as JobState);
   }
   async remove() { await this.store.remove(this.queueName, this.id); }
+  async isCompleted() { return (await this.getState()) === "completed"; }
+  async isFailed() { return (await this.getState()) === "failed"; }
+  async isActive() { return (await this.getState()) === "active"; }
+  async isWaiting() { return (await this.getState()) === "waiting"; }
+  async isDelayed() { return (await this.getState()) === "delayed"; }
+  async retry() {
+    this.rec.state = "waiting"; this.rec.runAt = Date.now(); this.rec.failedReason = undefined; this.rec.finishedOn = undefined;
+    await this.store.update(this.queueName, this.rec);
+  }
   token = "modal-bullmq";
   async moveToDelayed(timestamp: number, _token?: string) {
     this.rec.state = "delayed"; this.rec.runAt = timestamp; this.rec.lockedUntil = undefined;
@@ -54,12 +71,16 @@ export class Job<T = any, R = any> {
   }
 }
 
-export class Queue<T = any, R = any> {
+export class Queue<T = any, R = any> extends EventEmitter {
   readonly store: Store;
   private paused = false;
   constructor(public readonly name: string, private opts: QueueOptions = {}) {
+    super();
     this.store = opts.store ?? defaultStore;
   }
+  private globalConcurrency?: number;
+  async setGlobalConcurrency(n: number) { this.globalConcurrency = n; }
+  async getGlobalConcurrency() { return this.globalConcurrency ?? null; }
   async add(name: string, data: T, opts: JobsOptions = {}): Promise<Job<T, R>> {
     const o = { ...this.opts.defaultJobOptions, ...opts };
     const now = Date.now();

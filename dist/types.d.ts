@@ -1,6 +1,7 @@
 export type Backoff = number | {
     type: "fixed" | "exponential";
     delay: number;
+    jitter?: number;
 };
 /** The subset of BullMQ's JobsOptions that Langfuse uses. */
 export interface JobsOptions {

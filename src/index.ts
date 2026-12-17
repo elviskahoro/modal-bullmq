@@ -1,5 +1,5 @@
 export { Queue, Job, setDefaultStore, UnrecoverableError, DelayedError } from "./queue.js";
-export type { QueueOptions } from "./queue.js";
+export type { QueueOptions, QueueBaseOptions } from "./queue.js";
 export { Worker } from "./worker.js";
 export type { Processor, WorkerOptions } from "./worker.js";
 export { MemoryStore } from "./memoryStore.js";

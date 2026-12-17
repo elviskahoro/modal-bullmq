@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { MemoryStore } from "./memoryStore.js";
 import { CronExpressionParser } from "cron-parser";
 /** Throw from a processor to fail a job without further retries. */
@@ -41,6 +42,18 @@ export class Job {
         return (await this.store.get(this.queueName, this.id))?.state ?? "completed";
     }
     async remove() { await this.store.remove(this.queueName, this.id); }
+    async isCompleted() { return (await this.getState()) === "completed"; }
+    async isFailed() { return (await this.getState()) === "failed"; }
+    async isActive() { return (await this.getState()) === "active"; }
+    async isWaiting() { return (await this.getState()) === "waiting"; }
+    async isDelayed() { return (await this.getState()) === "delayed"; }
+    async retry() {
+        this.rec.state = "waiting";
+        this.rec.runAt = Date.now();
+        this.rec.failedReason = undefined;
+        this.rec.finishedOn = undefined;
+        await this.store.update(this.queueName, this.rec);
+    }
     token = "modal-bullmq";
     async moveToDelayed(timestamp, _token) {
         this.rec.state = "delayed";
@@ -49,16 +62,20 @@ export class Job {
         await this.store.update(this.queueName, this.rec);
     }
 }
-export class Queue {
+export class Queue extends EventEmitter {
     name;
     opts;
     store;
     paused = false;
     constructor(name, opts = {}) {
+        super();
         this.name = name;
         this.opts = opts;
         this.store = opts.store ?? defaultStore;
     }
+    globalConcurrency;
+    async setGlobalConcurrency(n) { this.globalConcurrency = n; }
+    async getGlobalConcurrency() { return this.globalConcurrency ?? null; }
     async add(name, data, opts = {}) {
         const o = { ...this.opts.defaultJobOptions, ...opts };
         const now = Date.now();
