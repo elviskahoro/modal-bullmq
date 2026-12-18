@@ -6,3 +6,4 @@ export { MemoryStore } from "./memoryStore.js";
 export type { Store, JobsOptions, JobRecord, JobState, JobType, Backoff } from "./types.js";
 export { ModalStore, modalRpc } from "./modalStore.js";
 export type { Rpc } from "./modalStore.js";
+export { HttpStore, httpRpc } from "./httpStore.js";
