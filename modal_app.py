@@ -51,3 +51,15 @@ class Store:
         if op not in ("get", "list") and not (op == "claim" and out is None):
             self.dirty = True
         return out
+
+
+# HTTP front for non-JS clients (e.g. the Mojo worker in mojo-svix), mirroring
+# coordinator_server.py's local `/rpc` contract: POST {"op":..,"args":[..]}
+# -> {"result": ..}. Forwards to the Store Cls above (same app), so all queue
+# state stays in the one coordinator container. No auth yet: reachability is
+# gated by the unguessable deployment URL; add header auth before sharing it.
+@app.function()
+@modal.web_endpoint(method="POST")
+def http_rpc(payload: dict) -> dict:
+    store = modal.Cls.from_name("modal-bullmq", "Store", environment_name="main")
+    return {"result": store().rpc.remote(payload.get("op", ""), payload.get("args", []))}
